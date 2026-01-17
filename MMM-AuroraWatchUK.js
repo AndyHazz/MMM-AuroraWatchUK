@@ -6,7 +6,7 @@ Module.register("MMM-AuroraWatchUK", {
         displayStatuses: ["green", "yellow", "amber", "red"],
         showAlertMeaning: true,
         onlyDuringNight: false,
-        onlyDuringClearSkies: 100, // set to 100 to always show, recommended 20 to alert when cloud cover is 20% or less
+        onlyDuringClearSkies: 100, // cloud cover % threshold (0-100). Set to 100 or 0/false to disable threshold check. Recommended: 20 to alert when cloud cover is 20% or less
         displayCloudCover: true,
         latitude: 51.5074,  // Default: London
         longitude: -0.1278, // Default: London
@@ -21,6 +21,9 @@ Module.register("MMM-AuroraWatchUK", {
     start: function () {
         Log.info("Starting module: " + this.name);
 
+        // Initialize with loading state
+        this.currentStatus = "loading";
+
         // Fetch weather and status data on start if we have an API key
         if (this.config.weatherApiKey) {
             this.getWeatherData();
@@ -29,12 +32,20 @@ Module.register("MMM-AuroraWatchUK", {
         this.getStatus();
 
         // Schedule regular status updates
-        setInterval(() => {
+        this.updateInterval = setInterval(() => {
             if (this.config.weatherApiKey) {
                 this.getWeatherData();
             }
             this.getStatus();
         }, 300000); // Update every 5 mins
+    },
+
+    // Stop function to clean up interval
+    stop: function () {
+        if (this.updateInterval) {
+            clearInterval(this.updateInterval);
+            this.updateInterval = null;
+        }
     },
 
     // Function to fetch weather data from OpenWeatherMap
@@ -112,6 +123,12 @@ Module.register("MMM-AuroraWatchUK", {
     getDom: function () {
         const wrapper = document.createElement("div");
 
+        // Show loading state
+        if (this.currentStatus === "loading") {
+            wrapper.innerHTML = '<div class="dimmed light small">Loading Aurora Watch data...</div>';
+            return wrapper;
+        }
+
         // Check if the current status is in the display statuses
         if (this.currentStatus && this.config.displayStatuses.includes(this.currentStatus.status.toLowerCase())) {
             const { details } = this.currentStatus; // Access details directly
@@ -126,7 +143,7 @@ Module.register("MMM-AuroraWatchUK", {
             }
 
             let cloudCoverText = "";
-            if (this.config.onlyDuringClearSkies && this.config.weatherApiKey && this.config.displayCloudCover) {
+            if (this.config.weatherApiKey && this.config.displayCloudCover && this.weatherData) {
                 cloudCoverText = " - " + this.weatherData.cloudiness + "% cloud cover";
             }
 
